@@ -1,9 +1,18 @@
-name: Build APK
+name: Build APK (dari penyimpanan Cocote)
 
 on:
-  push:
-    branches: [main, master]
   workflow_dispatch:
+    inputs:
+      zip_url:
+        description: "URL zip proyek"
+        required: false
+        default: "https://cocote.tytyd.eu.cc/r/Cocote-pannel/cocote-lite-tahap2.zip"
+
+permissions:
+  contents: write
+
+env:
+  ZIP_URL: ${{ github.event.inputs.zip_url || 'https://cocote.tytyd.eu.cc/r/Cocote-pannel/cocote-lite-tahap2.zip' }}
 
 jobs:
   apk:
@@ -16,6 +25,18 @@ jobs:
           echo "APP_VERSION_CODE=$(( $(date +%s) / 60 ))" >> "$GITHUB_ENV"
           echo "APP_VERSION_NAME=1.0.${{ github.run_number }}" >> "$GITHUB_ENV"
 
+      - name: Unduh dan ekstrak proyek dari penyimpanan
+        run: |
+          set -e
+          wget -qO cocote-lite.zip "$ZIP_URL" || { echo "Gagal unduh: $ZIP_URL"; exit 1; }
+          ls -l cocote-lite.zip
+          unzip -tq cocote-lite.zip >/dev/null || { echo "File bukan zip valid (cek URL / link publik)"; head -c 300 cocote-lite.zip; exit 1; }
+          rm -rf src && mkdir src && unzip -q cocote-lite.zip -d src
+          S=$(find src -maxdepth 3 -name settings.gradle | head -1)
+          [ -n "$S" ] || { echo "settings.gradle tidak ditemukan di zip"; find src -maxdepth 2 | head -30; exit 1; }
+          echo "PROJ=$(dirname "$S")" >> "$GITHUB_ENV"
+          echo "Proyek di: $(dirname "$S")"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -26,20 +47,31 @@ jobs:
           gradle-version: "8.10.2"
 
       - name: Build APK release
+        working-directory: ${{ env.PROJ }}
         run: |
           set -o pipefail
           gradle --no-daemon --console=plain assembleRelease 2>&1 | tee build.log
 
       - name: Ringkasan error
         if: failure()
+        working-directory: ${{ env.PROJ }}
         run: |
           echo "===== ERROR ====="
           grep -nE "error:|e: |AAPT|Execution failed|What went wrong|R8|Missing class" -A3 build.log | head -80
 
-      - name: Ukuran APK
-        run: ls -l app/build/outputs/apk/release/*.apk
+      - name: Simpan APK ke repo GitHub (folder apk/)
+        run: |
+          mkdir -p apk
+          cp "$PROJ"/app/build/outputs/apk/release/*.apk "apk/CocoteLite-v${APP_VERSION_NAME}.apk"
+          cp "$PROJ"/app/build/outputs/apk/release/*.apk apk/CocoteLite-latest.apk
+          ls -l apk
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add apk
+          git commit -m "APK v${APP_VERSION_NAME}" || echo "tidak ada perubahan"
+          git push
 
       - uses: actions/upload-artifact@v4
         with:
           name: CocoteLite-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: ${{ env.PROJ }}/app/build/outputs/apk/release/*.apk
