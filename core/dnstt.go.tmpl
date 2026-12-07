@@ -1,0 +1,15 @@
+package xcore
+
+import "xveon/core/dnsttc"
+
+// HasDnstt true jika core dibangun dengan klien DNSTT.
+func HasDnstt() bool { return true }
+
+// StartDnstt menjalankan klien DNSTT: listener TCP lokal (listen) yang diteruskan lewat DNS
+// ke server dnstt untuk domain. pubkeyHex = 64 karakter hex, resolver = "ip:port" (UDP).
+func StartDnstt(pubkeyHex, domain, resolver, listen string) error {
+	return dnsttc.Start(pubkeyHex, domain, resolver, listen)
+}
+
+// StopDnstt menghentikan klien DNSTT.
+func StopDnstt() { dnsttc.Stop() }
