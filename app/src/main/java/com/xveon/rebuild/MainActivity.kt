@@ -20,6 +20,7 @@ import com.xveon.rebuild.vpn.XveonVpnService
 
 class MainActivity : ComponentActivity() {
     private lateinit var model: AppModel
+    private var backupPw = ""
 
     private val vpnPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == RESULT_OK) startVpn() else model.message = "Izin VPN ditolak"
@@ -34,18 +35,42 @@ class MainActivity : ComponentActivity() {
             }.onFailure { e -> model.message = "Gagal ekspor: ${e.message}" }
         }
     }
+    private val saveBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        uri?.let {
+            runCatching {
+                contentResolver.openOutputStream(it)?.use { o -> o.write(model.backup(backupPw)) }
+                model.message = if (backupPw.isEmpty()) "Cadangan disimpan" else "Cadangan terenkripsi disimpan"
+            }.onFailure { e -> model.message = "Gagal mencadangkan: ${e.message}" }
+        }
+    }
+    private val pickBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let {
+            runCatching {
+                val bytes = contentResolver.openInputStream(it)?.use { s -> s.readBytes() } ?: ByteArray(0)
+                if (bytes.size > 5_000_000) error("File terlalu besar")
+                model.beginRestore(bytes)
+            }.onFailure { e -> model.message = "Gagal membaca file: ${e.message}" }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         model = AppModel(applicationContext)
+        Engine.traffic.value = model.store.trafficToday to model.store.trafficTotal
         setContent {
             XveonTheme(model.theme) {
-                XveonApp(model, onToggle = ::toggle,
+                XveonApp(
+                    model, onToggle = ::toggle,
                     onImportFile = { pickFile.launch(arrayOf("*/*")) },
-                    onExport = { saveFile.launch("xveon-profiles.xveon") })
+                    onExport = { saveFile.launch("xveon-profiles.xveon") },
+                    onBackup = { pw -> backupPw = pw; saveBackup.launch("xveon-backup.xveonbak") },
+                    onRestore = { pickBackup.launch(arrayOf("*/*")) }
+                )
             }
         }
         handleIntent(intent)
+        if (savedInstanceState == null && model.store.autoConnect && model.selectedId.isNotEmpty() &&
+            Engine.state.value.status == Status.IDLE && intent?.action != Intent.ACTION_VIEW) toggle()
     }
 
     override fun onNewIntent(intent: Intent) {

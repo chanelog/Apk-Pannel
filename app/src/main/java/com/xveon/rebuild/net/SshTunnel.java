@@ -33,8 +33,9 @@ public final class SshTunnel {
 
     public static final class Config {
         public String host = "", user = "", pass = "", payload = "", sni = "", proxyHost = "";
-        public int port = 22, proxyPort = 0, timeoutMs = 15000, udpgwPort = 0;
-        public boolean tls = false;
+        public int port = 22, proxyPort = 0, timeoutMs = 15000, keepAliveSec = 25;
+        public int[] udpgwPorts = new int[0];
+        public boolean tls = false, compression = false, debug = false;
     }
 
     private final Config c;
@@ -63,8 +64,23 @@ public final class SshTunnel {
         session.setConfig("PreferredAuthentications", "password,keyboard-interactive");
         session.setConfig("compression.s2c", "none");
         session.setConfig("compression.c2s", "none");
-        session.setServerAliveInterval(25000);
-        session.setServerAliveCountMax(3);
+        if (c.keepAliveSec > 0) {
+            session.setServerAliveInterval(c.keepAliveSec * 1000);
+            session.setServerAliveCountMax(3);
+        }
+        if (c.compression) {
+            session.setConfig("compression.s2c", "zlib@openssh.com,zlib,none");
+            session.setConfig("compression.c2s", "zlib@openssh.com,zlib,none");
+            session.setConfig("compression_level", "6");
+        }
+        if (c.debug) {
+            JSch.setLogger(new com.jcraft.jsch.Logger() {
+                @Override public boolean isEnabled(int level) { return true; }
+                @Override public void log(int level, String message) { SshTunnel.this.log("[jsch] " + message); }
+            });
+        } else {
+            JSch.setLogger(null);
+        }
         session.setSocketFactory(new SocketFactory() {
             @Override public Socket createSocket(String h, int p) { return transport; }
             @Override public InputStream getInputStream(Socket s) { return transportIn; }
@@ -73,7 +89,7 @@ public final class SshTunnel {
         log("Handshake SSH...");
         session.connect(c.timeoutMs);
         log("SSH terautentikasi sebagai " + c.user);
-        socks = new Socks5Server(session, c.udpgwPort);
+        socks = new Socks5Server(session, c.udpgwPorts);
         int port = socks.start();
         log("SOCKS5 lokal di 127.0.0.1:" + port);
         return port;

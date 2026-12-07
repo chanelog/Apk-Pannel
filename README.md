@@ -1,4 +1,4 @@
-# Xveon Rebuild — Tahap 3
+# Xveon Rebuild — Tahap 4
 
 Aplikasi VPN Android (Kotlin + Java + Go), dibuat ulang dari hasil bedah XVEON Tunnel Pro 13.1.
 
@@ -25,3 +25,12 @@ Profil mode lain sudah bisa disimpan tetapi belum bisa disambungkan.
   (`git clone https://www.bamsoftware.com/git/dnstt.git`) lalu dipatch oleh `scripts/patch_dnstt.py`.
   Jika langkah ini gagal, CI memberi peringatan dan APK tetap jadi, tetapi mode SlowDNS menampilkan pesan "Core DNSTT tidak ikut ter-build".
 - **UDP Custom:** tidak didukung (protokol tertutup, tanpa spesifikasi publik).
+
+## Tahap 4
+- **UI:** tab Home / Profil / Setelan / Petunjuk. Layar Home diperkecil 25% (`HOME_SCALE` di `ui/Home.kt`), geser kiri untuk log lengkap.
+- **Tema:** dipilih lewat satu baris di Setelan (Bawaan HP, Gelap, Terang, Malam Lembut, Krem Kertas).
+- **Setelan:** DNS, MTU, UDPGW otomatis (7300/7200/7100/7400/7500), per-app proxy, sambung ulang otomatis + failover,
+  auto ping lewat jalur tunnel, SSH keep-alive/kompresi/debug, sambung otomatis saat dibuka, pemakaian data, tethering non-root (proxy SOCKS5, TCP).
+- **Cadangan:** `.xveonbak` (profil + setelan), enkripsi AES-GCM opsional.
+- **Quick Settings tile** "Xveon".
+- **Belum ada:** OpenVPN, UDP Custom, mode pesawat (Root/Shizuku), tethering root (iptables).

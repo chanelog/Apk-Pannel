@@ -31,9 +31,9 @@ final class Socks5Server {
     private volatile boolean running;
     private final UdpGw udpgw;
 
-    Socks5Server(Session session, int udpgwPort) {
+    Socks5Server(Session session, int[] udpgwPorts) {
         this.session = session;
-        this.udpgw = udpgwPort > 0 ? new UdpGw(session, udpgwPort, pool) : null;
+        this.udpgw = (udpgwPorts != null && udpgwPorts.length > 0) ? new UdpGw(session, udpgwPorts, pool) : null;
     }
 
     int start() throws IOException {

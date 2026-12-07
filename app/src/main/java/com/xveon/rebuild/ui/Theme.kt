@@ -12,10 +12,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 
 enum class AppTheme(val label: String) {
-    DARK("Gelap"), LIGHT("Terang"), SOFT_NIGHT("Malam Lembut"), PAPER("Krem Kertas")
+    SYSTEM("Bawaan HP"), DARK("Gelap"), LIGHT("Terang"), SOFT_NIGHT("Malam Lembut"), PAPER("Krem Kertas")
 }
 
 fun schemeFor(t: AppTheme): ColorScheme = when (t) {
+    AppTheme.SYSTEM -> schemeFor(AppTheme.DARK)
     AppTheme.DARK -> darkColorScheme(
         primary = Color(0xFF4FD1C5), onPrimary = Color(0xFF00201D),
         background = Color(0xFF0E1116), onBackground = Color(0xFFE6EDF3),
@@ -51,7 +52,8 @@ fun schemeFor(t: AppTheme): ColorScheme = when (t) {
 }
 
 @Composable
-fun XveonTheme(theme: AppTheme, content: @Composable () -> Unit) {
+fun XveonTheme(theme0: AppTheme, content: @Composable () -> Unit) {
+    val theme = if (theme0 == AppTheme.SYSTEM) { if (isSystemInDarkTheme()) AppTheme.DARK else AppTheme.LIGHT } else theme0
     val base = Typography()
     val typo = if (theme == AppTheme.PAPER) {
         fun s(t: TextStyle) = t.copy(fontFamily = FontFamily.Serif)

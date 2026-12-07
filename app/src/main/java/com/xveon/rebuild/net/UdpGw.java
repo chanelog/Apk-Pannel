@@ -32,7 +32,9 @@ final class UdpGw {
     }
 
     private final Session session;
-    private final int gwPort;
+    private final int[] ports;
+    private int active = -1;
+    private long lastFail = 0;
     private final ExecutorService pool;
     private final Map<String, Con> byKey = new ConcurrentHashMap<>();
     private final Map<Integer, Con> byId = new ConcurrentHashMap<>();
@@ -41,23 +43,39 @@ final class UdpGw {
     private int nextId = 1;
     private volatile boolean closed;
 
-    UdpGw(Session session, int gwPort, ExecutorService pool) {
+    UdpGw(Session session, int[] ports, ExecutorService pool) {
         this.session = session;
-        this.gwPort = gwPort;
+        this.ports = ports;
         this.pool = pool;
     }
 
     private void ensure() throws Exception {
         if (ch != null && ch.isConnected()) return;
         reset();
-        ChannelDirectTCPIP c = (ChannelDirectTCPIP) session.openChannel("direct-tcpip");
-        c.setHost("127.0.0.1");
-        c.setPort(gwPort);
-        final DataInputStream in = new DataInputStream(c.getInputStream());
-        out = c.getOutputStream();
-        c.connect(8000);
-        ch = c;
-        pool.execute(() -> readLoop(in, c));
+        if (System.currentTimeMillis() - lastFail < 10000) throw new IOException("udpgw tidak tersedia");
+        Exception last = null;
+        int n = ports.length;
+        for (int i = -1; i < n; i++) {
+            int port = (i < 0) ? active : ports[i];
+            if (port <= 0) continue;
+            try {
+                ChannelDirectTCPIP c = (ChannelDirectTCPIP) session.openChannel("direct-tcpip");
+                c.setHost("127.0.0.1");
+                c.setPort(port);
+                final DataInputStream in = new DataInputStream(c.getInputStream());
+                out = c.getOutputStream();
+                c.connect(5000);
+                ch = c;
+                active = port;
+                final ChannelDirectTCPIP mine = c;
+                pool.execute(() -> readLoop(in, mine));
+                return;
+            } catch (Exception e) {
+                last = e;
+            }
+        }
+        lastFail = System.currentTimeMillis();
+        throw last != null ? last : new IOException("udpgw tidak tersedia");
     }
 
     private void reset() {
