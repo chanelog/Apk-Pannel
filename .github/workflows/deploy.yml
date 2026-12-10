@@ -1,23 +1,14 @@
-name: Deploy APK dari ZIP
+name: Deploy MC mini cocote
 
-# Taruh HANYA file ini di repo GitHub Anda: .github/workflows/deploy.yml
-# Lalu buka tab Actions -> "Deploy APK dari ZIP" -> Run workflow.
-
+# Sumber kode disimpan di penyimpanan sendiri (zip). Repo ini hanya berisi workflow ini.
+# Jalankan: Actions -> Deploy MC mini cocote -> Run workflow (URL zip bisa diganti).
 on:
   workflow_dispatch:
     inputs:
       zip_url:
-        description: 'URL file zip proyek'
+        description: "URL zip sumber"
         required: true
-        default: 'https://cocote.tytyd.eu.cc/r/apk-baru/xveon-rebuild-tahap3.zip'
-      commit_sources:
-        description: 'Simpan juga source hasil ekstrak ke repo (tanpa folder .github)'
-        type: boolean
-        default: false
-      publish_release:
-        description: 'Terbitkan APK sebagai GitHub Release'
-        type: boolean
-        default: true
+        default: "https://cocote.tytyd.eu.cc/r/Cocote-mini/mc-mini-cocote-v1.zip"
 
 permissions:
   contents: write
@@ -25,122 +16,55 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Unduh dan ekstrak zip
-        env:
-          ZIP_URL: ${{ inputs.zip_url }}
+      - name: Unduh dan ekstrak sumber
         run: |
           set -e
-          curl -fL --retry 3 --retry-delay 3 -A "Mozilla/5.0 (GitHub-Actions)" "$ZIP_URL" -o /tmp/src.zip
-          ls -la /tmp/src.zip
-          unzip -tq /tmp/src.zip
-          rm -rf /tmp/src && mkdir -p /tmp/src
-          unzip -q /tmp/src.zip -d /tmp/src
-          GRADLE_FILE=$(find /tmp/src -maxdepth 3 -name settings.gradle.kts | head -n1)
-          if [ -z "$GRADLE_FILE" ]; then echo "settings.gradle.kts tidak ditemukan di zip"; exit 1; fi
-          SRC=$(dirname "$GRADLE_FILE")
-          echo "SRC=$SRC" >> "$GITHUB_ENV"
-          echo "Source: $SRC"; ls -la "$SRC"
+          curl -fL --retry 3 -o src.zip "${{ inputs.zip_url }}"
+          mkdir src && unzip -q src.zip -d src
+          ROOT=$(dirname "$(find src -maxdepth 3 -name settings.gradle | head -1)")
+          [ -n "$ROOT" ] && [ -f "$ROOT/settings.gradle" ] || { echo "settings.gradle tidak ditemukan di zip"; exit 1; }
+          echo "ROOT=$ROOT" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-go@v5
-        with:
-          go-version: 'stable'
-          cache: false
+      - name: Nomor versi otomatis
+        run: |
+          echo "APP_VERSION_CODE=$(( $(date +%s) / 60 ))" >> "$GITHUB_ENV"
+          echo "APP_VERSION_NAME=1.0.${{ github.run_number }}" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
-
-      - name: Siapkan Android SDK dan NDK (bawaan runner)
-        run: |
-          export ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
-          SDKM="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          ls "$ANDROID_SDK_ROOT"
-          for i in 1 2 3; do
-            (yes | "$SDKM" --licenses >/dev/null) || true
-            if "$SDKM" --install "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264"; then ok=1; break; fi
-            echo "sdkmanager gagal (percobaan $i), mengulang..."; sleep 10
-          done
-          [ "${ok:-0}" = 1 ] || { echo "sdkmanager gagal 3x"; exit 1; }
-
-      - name: Build core Go (gomobile)
-        working-directory: ${{ env.SRC }}/core
-        run: |
-          export ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/26.3.11579264
-          go get golang.org/x/mobile@latest
-          go get github.com/xjasonlyu/tun2socks/v2@latest
-          go get github.com/xtls/xray-core@latest
-          go mod tidy
-          cp go.mod /tmp/go.mod.bak; cp go.sum /tmp/go.sum.bak 2>/dev/null || true
-          # Opsional: klien DNSTT (SlowDNS). Jika gagal, build lanjut tanpa fitur ini.
-          set +e
-          (
-            set -e
-            rm -rf /tmp/dnstt dnsttc
-            git clone --depth 1 https://www.bamsoftware.com/git/dnstt.git /tmp/dnstt
-            mkdir -p dnsttc
-            cp /tmp/dnstt/dnstt-client/*.go dnsttc/
-            rm -f dnsttc/*_test.go
-            python3 ../scripts/patch_dnstt.py dnsttc
-            cp dnstt.go.tmpl dnstt.go
-            go mod edit -require=www.bamsoftware.com/git/dnstt.git@v0.0.0 -replace=www.bamsoftware.com/git/dnstt.git=/tmp/dnstt
-            go mod tidy
-            go build ./...
-          )
-          if [ $? -ne 0 ]; then
-            echo "::warning::DNSTT tidak ikut ter-build; SlowDNS dinonaktifkan di APK ini"
-            rm -rf dnsttc dnstt.go
-            cp /tmp/go.mod.bak go.mod; cp /tmp/go.sum.bak go.sum 2>/dev/null || true
-          else
-            echo "DNSTT ter-build"
-          fi
-          set -e
-          go install golang.org/x/mobile/cmd/gomobile@latest
-          go install golang.org/x/mobile/cmd/gobind@latest
-          export PATH=$PATH:$(go env GOPATH)/bin
-          gomobile init
-          mkdir -p ../app/libs
-          gomobile bind -ldflags="-s -w" -trimpath -target=android/arm64,android/arm -androidapi 24 -o ../app/libs/xcore.aar .
+          java-version: 17
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: "8.10.2"
 
-      - name: Build APK
-        working-directory: ${{ env.SRC }}
-        run: gradle :app:assembleRelease --no-daemon
+      - name: Build APK release
+        working-directory: ${{ env.ROOT }}
+        run: |
+          set -o pipefail
+          gradle --no-daemon --console=plain assembleRelease 2>&1 | tee build.log
 
-      - name: Siapkan file APK
+      - name: Ringkasan error
+        if: failure()
+        working-directory: ${{ env.ROOT }}
+        run: grep -nE "error:|e: |AAPT|Execution failed|What went wrong|R8|Missing class" -A3 build.log | head -80
+
+      - name: Siapkan APK
         run: |
           mkdir -p out
-          cp "$SRC"/app/build/outputs/apk/release/*.apk "out/xveon-rebuild-${{ github.run_number }}.apk"
-          ls -la out
+          cp "$ROOT"/app/build/outputs/apk/release/*.apk "out/MCMini-v${APP_VERSION_NAME}.apk"
+          ls -l out
 
       - uses: actions/upload-artifact@v4
         with:
-          name: xveon-rebuild-apk
+          name: MCMini-apk
           path: out/*.apk
 
-      - name: Terbitkan Release
-        if: ${{ inputs.publish_release }}
+      - name: Rilis di GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Xveon Rebuild build ${{ github.run_number }}
-          body: "APK dibangun dari ${{ inputs.zip_url }}"
+          tag_name: v${{ env.APP_VERSION_NAME }}
+          name: MC mini cocote v${{ env.APP_VERSION_NAME }}
           files: out/*.apk
-
-      - name: Simpan source ke repo
-        if: ${{ inputs.commit_sources }}
-        run: |
-          set -e
-          rsync -a --exclude '.github' --exclude 'app/libs/*.aar' --exclude 'build' --exclude '.gradle' "$SRC"/ ./
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
-          git add -A
-          git diff --cached --quiet && echo "Tidak ada perubahan" || (git commit -m "Update source dari zip (run ${{ github.run_number }})" && git push)
