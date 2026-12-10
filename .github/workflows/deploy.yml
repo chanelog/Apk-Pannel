@@ -49,7 +49,8 @@ jobs:
       - name: Ringkasan error
         if: failure()
         working-directory: ${{ env.ROOT }}
-        run: grep -nE "error:|e: |AAPT|Execution failed|What went wrong|R8|Missing class" -A3 build.log | head -80
+        run: |
+          grep -nE "error:|e: |AAPT|Execution failed|What went wrong|R8|Missing class" -A3 build.log | head -80
 
       - name: Siapkan APK
         run: |
