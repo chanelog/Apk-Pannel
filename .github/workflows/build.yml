@@ -1,4 +1,4 @@
-name: Build APK (dari penyimpanan Cocote)
+name: Cocote lite
 
 on:
   workflow_dispatch:
