@@ -1,4 +1,4 @@
-name: Build APK dari Panel
+name: Cocote tunnel
 
 # Repo GitHub ini hanya berisi file ini. Source aplikasi diunduh dari web panel
 # (cocote.tytyd.eu.cc) setiap kali build berjalan.
