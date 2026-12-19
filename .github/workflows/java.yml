@@ -1,18 +1,29 @@
-name: Build APK (dari penyimpanan Cocote)
+name: Build APK Draksystem VPN COCOTE
 
 on:
   workflow_dispatch:
     inputs:
       zip_url:
-        description: "URL zip proyek"
+        description: "URL zip proyek (kosongkan jika proyek sudah ada di repo ini)"
         required: false
-        default: "https://cocote.tytyd.eu.cc/r/Draksystem/cocote-lite-tahap48.zip"
+        default: ""
+      version_name:
+        description: "Versi APK (versionName)"
+        required: false
+        default: "1.0.0"
+      version_code:
+        description: "Kode versi (versionCode) - naikkan tiap rilis update"
+        required: false
+        default: "1"
 
 permissions:
   contents: write
 
 env:
-  ZIP_URL: ${{ github.event.inputs.zip_url || 'https://cocote.tytyd.eu.cc/r/Draksystem/cocote-lite-tahap48.zip' }}
+  ZIP_URL: ${{ github.event.inputs.zip_url }}
+  APP_VERSION_NAME: ${{ github.event.inputs.version_name || '1.0.0' }}
+  APP_VERSION_CODE: ${{ github.event.inputs.version_code || '1' }}
+  PROJ: .
 
 jobs:
   apk:
@@ -20,22 +31,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Nomor versi otomatis
-        run: |
-          echo "APP_VERSION_CODE=$(( $(date +%s) / 60 ))" >> "$GITHUB_ENV"
-          echo "APP_VERSION_NAME=1.0.${{ github.run_number }}" >> "$GITHUB_ENV"
-
-      - name: Unduh dan ekstrak proyek dari penyimpanan
+      - name: Siapkan proyek (dari zip penyimpanan atau dari repo)
         run: |
           set -e
-          wget -qO cocote-lite.zip "$ZIP_URL" || { echo "Gagal unduh: $ZIP_URL"; exit 1; }
-          ls -l cocote-lite.zip
-          unzip -tq cocote-lite.zip >/dev/null || { echo "File bukan zip valid (cek URL / link publik)"; head -c 300 cocote-lite.zip; exit 1; }
-          rm -rf src && mkdir src && unzip -q cocote-lite.zip -d src
-          S=$(find src -maxdepth 3 -name settings.gradle | head -1)
-          [ -n "$S" ] || { echo "settings.gradle tidak ditemukan di zip"; find src -maxdepth 2 | head -30; exit 1; }
-          echo "PROJ=$(dirname "$S")" >> "$GITHUB_ENV"
-          echo "Proyek di: $(dirname "$S")"
+          if [ -n "$ZIP_URL" ]; then
+            wget -qO project.zip "$ZIP_URL" || { echo "Gagal unduh: $ZIP_URL"; exit 1; }
+            ls -l project.zip
+            unzip -tq project.zip >/dev/null || { echo "File bukan zip valid (cek URL / link publik)"; head -c 300 project.zip; exit 1; }
+            rm -rf src && mkdir src && unzip -q project.zip -d src
+            S=$(find src -maxdepth 3 -name settings.gradle | head -1)
+            [ -n "$S" ] || { echo "settings.gradle tidak ditemukan di zip"; find src -maxdepth 2 | head -30; exit 1; }
+            echo "PROJ=$(dirname "$S")" >> "$GITHUB_ENV"
+            echo "Proyek di: $(dirname "$S")"
+          else
+            [ -f settings.gradle ] || { echo "zip_url kosong dan settings.gradle tidak ada di repo"; exit 1; }
+            echo "Memakai proyek di root repo"
+          fi
+          echo "Versi: $APP_VERSION_NAME ($APP_VERSION_CODE)"
 
       - uses: actions/setup-java@v4
         with:
@@ -52,6 +64,12 @@ jobs:
           set -o pipefail
           gradle --no-daemon --console=plain assembleRelease 2>&1 | tee build.log
 
+      - name: Pastikan APK tanpa library native (jalan di HP 32-bit dan 64-bit)
+        run: |
+          A=$(ls "$PROJ"/app/build/outputs/apk/release/*.apk | head -1)
+          if unzip -l "$A" | grep -E "lib/.*\.so"; then echo "APK berisi library native, tidak sesuai rencana"; exit 1; fi
+          ls -l "$A"
+
       - name: Ringkasan error
         if: failure()
         working-directory: ${{ env.PROJ }}
@@ -62,16 +80,16 @@ jobs:
       - name: Simpan APK ke repo GitHub (folder apk/)
         run: |
           mkdir -p apk
-          cp "$PROJ"/app/build/outputs/apk/release/*.apk "apk/CocoteLite-v${APP_VERSION_NAME}.apk"
-          cp "$PROJ"/app/build/outputs/apk/release/*.apk apk/CocoteLite-latest.apk
+          cp "$PROJ"/app/build/outputs/apk/release/*.apk "apk/DraksystemVPN-v${APP_VERSION_NAME}.apk"
+          cp "$PROJ"/app/build/outputs/apk/release/*.apk apk/DraksystemVPN-latest.apk
           ls -l apk
           git config user.name "github-actions"
           git config user.email "actions@github.com"
           git add apk
-          git commit -m "APK v${APP_VERSION_NAME}" || echo "tidak ada perubahan"
+          git commit -m "APK Draksystem VPN v${APP_VERSION_NAME}" || echo "tidak ada perubahan"
           git push
 
       - uses: actions/upload-artifact@v4
         with:
-          name: CocoteLite-apk
+          name: DraksystemVPN-apk
           path: ${{ env.PROJ }}/app/build/outputs/apk/release/*.apk
