@@ -8,7 +8,7 @@ on:
       zip_url:
         description: "URL zip sumber"
         required: true
-        default: "https://cocote.tytyd.eu.cc/r/Draksystem/cocote-lite-tahap49.zip"
+        default: "https://cocote.tytyd.eu.cc/r/Apk-Cocote/cocote-lite-tahap50.zip"
 
 permissions:
   contents: write
