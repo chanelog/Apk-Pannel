@@ -1,0 +1,82 @@
+name: Deploy Cocote xbox
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_url:
+        description: "URL zip proyek"
+        required: false
+        default: "https://cocote.tytyd.eu.cc/r/Draksystem/cocote-xbox-v1.zip"
+
+permissions:
+  contents: write
+
+env:
+  ZIP_URL: ${{ github.event.inputs.zip_url || 'https://cocote.tytyd.eu.cc/r/Draksystem/cocote-xbox-v1.zip' }}
+
+jobs:
+  apk:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Nomor versi otomatis
+        run: |
+          echo "APP_VERSION_CODE=$(( $(date +%s) / 60 ))" >> "$GITHUB_ENV"
+          echo "APP_VERSION_NAME=1.0.${{ github.run_number }}" >> "$GITHUB_ENV"
+
+      - name: Unduh dan ekstrak proyek dari penyimpanan
+        run: |
+          set -e
+          wget -qO xbox.zip "$ZIP_URL" || { echo "Gagal unduh: $ZIP_URL"; exit 1; }
+          ls -l xbox.zip
+          unzip -tq xbox.zip >/dev/null || { echo "File bukan zip valid (cek URL / link publik)"; head -c 300 xbox.zip; exit 1; }
+          rm -rf src && mkdir src && unzip -q xbox.zip -d src
+          S=$(find src -maxdepth 3 -name settings.gradle | head -1)
+          [ -n "$S" ] || { echo "settings.gradle tidak ditemukan di zip"; find src -maxdepth 2 | head -30; exit 1; }
+          echo "PROJ=$(dirname "$S")" >> "$GITHUB_ENV"
+          echo "Proyek di: $(dirname "$S")"
+
+      - name: Ambil inti mihomo dan daftar situs
+        working-directory: ${{ env.PROJ }}
+        run: bash ci/inti.sh
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Build APK release
+        working-directory: ${{ env.PROJ }}
+        run: |
+          set -o pipefail
+          gradle --no-daemon --console=plain assembleRelease 2>&1 | tee build.log
+
+      - name: Ringkasan error
+        if: failure()
+        working-directory: ${{ env.PROJ }}
+        run: |
+          echo "===== ERROR ====="
+          grep -nE "error:|e: |AAPT|Execution failed|What went wrong|R8|Missing class" -A3 build.log | head -80
+
+      - name: Simpan APK ke repo GitHub (folder apk/)
+        run: |
+          mkdir -p apk
+          O="$PROJ/app/build/outputs/apk/release"
+          cp "$O"/*arm64-v8a*.apk apk/CocoteXbox-arm64.apk
+          cp "$O"/*armeabi-v7a*.apk apk/CocoteXbox-armv7.apk
+          ls -l apk
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add apk
+          git commit -m "Cocote xbox v${APP_VERSION_NAME}" || echo "tidak ada perubahan"
+          git push
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CocoteXbox-apk
+          path: ${{ env.PROJ }}/app/build/outputs/apk/release/*.apk
