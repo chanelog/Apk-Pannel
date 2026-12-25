@@ -1,0 +1,63 @@
+name: Build Cocote xbox Windows dan OpenWrt
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_url:
+        description: "URL zip proyek"
+        required: false
+        default: "https://cocote.tytyd.eu.cc/r/Draksystem/cocote-xbox-pc-v1.zip"
+
+permissions:
+  contents: write
+
+env:
+  ZIP_URL: ${{ github.event.inputs.zip_url || 'https://cocote.tytyd.eu.cc/r/Draksystem/cocote-xbox-pc-v1.zip' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Unduh dan ekstrak proyek dari penyimpanan
+        run: |
+          set -e
+          wget -qO pc.zip "$ZIP_URL" || { echo "Gagal unduh: $ZIP_URL"; exit 1; }
+          ls -l pc.zip
+          unzip -tq pc.zip >/dev/null || { echo "File bukan zip valid (cek URL / link publik)"; head -c 300 pc.zip; exit 1; }
+          rm -rf src && mkdir src && unzip -q pc.zip -d src
+          S=$(find src -maxdepth 3 -name build.sh | head -1)
+          [ -n "$S" ] || { echo "build.sh tidak ditemukan di zip"; find src -maxdepth 2 | head -30; exit 1; }
+          echo "PROJ=$(dirname "$S")" >> "$GITHUB_ENV"
+          echo "Proyek di: $(dirname "$S")"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "stable"
+          cache: false
+
+      - name: Build Windows
+        working-directory: ${{ env.PROJ }}
+        run: bash build.sh windows
+
+      - name: Build OpenWrt
+        working-directory: ${{ env.PROJ }}
+        run: bash build.sh openwrt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CocoteXbox-Windows
+          path: ${{ env.PROJ }}/hasil/*.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CocoteXbox-OpenWrt
+          path: ${{ env.PROJ }}/hasil/cocote-xbox-openwrt-*
+
+      - name: Taruh juga di halaman Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "pc-1.0.${{ github.run_number }}" "$PROJ"/hasil/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Cocote xbox Windows dan OpenWrt 1.0.${{ github.run_number }}" \
+            --notes "Windows: Cocote-xbox.exe. OpenWrt: arm64 untuk STB, armv7 untuk router ARM 32-bit, amd64 untuk PC. Cara pasang ada di README.md di dalam zip proyek."
