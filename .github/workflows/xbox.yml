@@ -6,13 +6,13 @@ on:
       zip_url:
         description: "URL zip proyek"
         required: false
-        default: "https://cocote.tytyd.eu.cc/r/XBOX/cocote-xbox-v14.zip"
+        default: "https://cocote.tytyd.eu.cc/r/XBOX/cocote-xbox-v18.zip"
 
 permissions:
   contents: write
 
 env:
-  ZIP_URL: ${{ github.event.inputs.zip_url || 'https://cocote.tytyd.eu.cc/r/XBOX/cocote-xbox-v14.zip' }}
+  ZIP_URL: ${{ github.event.inputs.zip_url || 'https://cocote.tytyd.eu.cc/r/XBOX/cocote-xbox-v18.zip' }}
 
 jobs:
   apk:
