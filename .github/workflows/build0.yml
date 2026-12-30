@@ -4,9 +4,10 @@ name: Cocote tunnel
 # (cocote.tytyd.eu.cc) setiap kali build berjalan.
 #
 # Pengaturan di GitHub (Settings -> Secrets and variables -> Actions):
-#   Variables : SRC_URL    = https://cocote.tytyd.eu.cc/r/<repo>/cocote-tunnel.zip
+#   Variables : SRC_URL     = https://cocote.tytyd.eu.cc/r/<repo>/cocote-tunnel.zip
 #   Secrets   : PANEL_TOKEN = (opsional, isi jika repo panel privat)
-#               KEYSTORE_B64 / KS_PASS / KEY_ALIAS / KEY_PASS = (opsional, jika memakai keystore sendiri)
+#
+# Tanda tangan APK memakai app/cocote-release.jks yang ada di dalam zip source.
 
 on:
   workflow_dispatch:
@@ -57,7 +58,7 @@ jobs:
         with:
           go-version: "1.22"
 
-      - name: Ambil dependensi native (hev-socks5-tunnel, xray, dnstt)
+      - name: Ambil dependensi native (hev-socks5-tunnel, xray, openvpn)
         working-directory: app-src
         run: bash scripts/fetch-deps.sh
 
@@ -71,14 +72,26 @@ jobs:
           set -o pipefail
           gradle --no-daemon --console=plain assembleRelease 2>&1 | tee build.log
 
+      - name: Beri nama APK sesuai aplikasi
+        run: |
+          set -euo pipefail
+          mkdir -p hasil
+          APK="$(ls app-src/app/build/outputs/apk/release/*.apk | head -n 1)"
+          cp "$APK" "hasil/Cocote-Tunnel-${APP_VERSION_NAME}.apk"
+          ls -l hasil
+
       - name: Ringkasan error
         if: failure()
-        working-directory: app-src
         run: |
           echo "===== ERROR KOTLIN / RESOURCE ====="
-          grep -nE "^e: |error:|AAPT|Execution failed|What went wrong" -A3 build.log | head -80
+          if [ -f app-src/build.log ]; then
+            grep -nE "^e: |error:|AAPT|Execution failed|What went wrong" -A3 app-src/build.log | head -80
+          else
+            echo "Build belum sampai Gradle, lihat langkah yang merah di atas."
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
-          name: CocoteTunnel-apk
-          path: app-src/app/build/outputs/apk/release/*.apk
+          name: Cocote-Tunnel
+          path: hasil/*.apk
+          if-no-files-found: error
