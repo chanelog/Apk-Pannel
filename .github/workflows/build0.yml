@@ -77,6 +77,8 @@ jobs:
           set -euo pipefail
           mkdir -p hasil
           APK="$(ls app-src/app/build/outputs/apk/release/*.apk | head -n 1)"
+          unzip -l "$APK" > isi.txt
+          grep -q "lib/arm64-v8a/libcocotecore.so" isi.txt || { echo "error: mesin Rust tidak ada di APK"; exit 1; }
           cp "$APK" "hasil/Cocote-Tunnel-${APP_VERSION_NAME}.apk"
           ls -l hasil
 
@@ -85,7 +87,7 @@ jobs:
         run: |
           echo "===== ERROR KOTLIN / RESOURCE ====="
           if [ -f app-src/build.log ]; then
-            grep -nE "^e: |error:|AAPT|Execution failed|What went wrong" -A3 app-src/build.log | head -80
+            grep -nE "^e: |error:|error\[E|AAPT|Execution failed|What went wrong" -A3 app-src/build.log | head -80
           else
             echo "Build belum sampai Gradle, lihat langkah yang merah di atas."
           fi
